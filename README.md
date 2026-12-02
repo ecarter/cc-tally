@@ -133,9 +133,9 @@ printf '%s' "$input" | curl -s -m 1 -o /dev/null -X POST -H "X-Tally-PPID: $PPID
 tools/make-config.py      # writes firmware/cc_tally/config.h (gitignored, mode 600)
 ```
 
-`make-config.py` fills in the token, the two account names, this Mac's `en0` address, and WiFi credentials copied from
-another sketch's `config.h` (default `~/src/mesh-rollcall/firmware/rollcall/config.h`; override
-with `--wifi-from`). It never prints them.
+`make-config.py` fills in the token, the two account names, this Mac's `en0` address, and WiFi credentials. Those come
+from the `config.h` already there, or it asks for them; `--wifi-from PATH` copies them from another
+sketch's `config.h` instead. It never prints them.
 
 Find the port by running `arduino-cli board list` before and after plugging the stick in, then:
 
