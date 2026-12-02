@@ -86,7 +86,8 @@ The installer is safe to re-run; each step checks before it changes anything. It
 2. adds `tally-hook` to each account's `settings.json` (by default `~/.claude` for `personal` and
    `~/.claude-work` for `work`; see [Accounts](#accounts)), backing up
    each file as `settings.json.cc-tally-backup-<time>`,
-3. adds a backgrounded forwarding line to `~/.claude/statusline-command.sh`.
+3. adds a backgrounded forwarding line to `~/.claude/statusline-command.sh`, when that script exists
+   and reads its input with `input=$(cat)` (see [Status line](#status-line)).
 
 Restart Claude Code sessions afterwards so they load the hooks, then open
 <http://localhost:8475/> for a live preview of each board.
@@ -113,6 +114,18 @@ running `install.sh`, then restart the daemon:
 
 The first account is the default. `label` and `color` are what the stick shows in its header.
 `tools/make-config.py` copies the first two names into the firmware as `ACCOUNT_A` and `ACCOUNT_B`.
+
+### Status line
+
+Optional. A [status line](https://code.claude.com/docs/en/statusline) is how the daemon learns a
+terminal session's model and context, and plan usage when the usage endpoint has none. If yours
+lives elsewhere or isn't a shell script, have it send the JSON it gets on stdin to the daemon, in
+the background, with your account's name:
+
+```sh
+printf '%s' "$input" | curl -s -m 1 -o /dev/null -X POST -H "X-Tally-PPID: $PPID" --data-binary @- \
+  "http://127.0.0.1:8475/status?account=personal" >/dev/null 2>&1 &
+```
 
 ## Flash a stick
 

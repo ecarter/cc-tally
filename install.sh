@@ -4,7 +4,7 @@
 #      with CC_TALLY_LABEL, or in an ignored file named .label.
 #   2. In each account's settings.json (`daemon/tally.py --accounts` lists the accounts and their
 #      Claude config dirs): add tally-hook (async) with that account's name. Backs up each file first.
-#   3. Teach the shared status line to forward plan usage to the daemon.
+#   3. Teach the status line script, when there is one, to forward plan usage to the daemon.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")" && pwd)"
 PY3=/opt/homebrew/bin/python3
@@ -53,26 +53,35 @@ done <<< "$ACCOUNTS"
 
 echo "== 3. status line"
 SL="$HOME/.claude/statusline-command.sh"
-if grep -q "cc-tally" "$SL"; then
+if [ ! -f "$SL" ]; then
+  echo "skip: no $SL (optional; see \"Status line\" in the README)"
+elif grep -q "cc-tally" "$SL"; then
   echo "status line already forwards to cc-tally"
 else
-  cp "$SL" "$SL.cc-tally-backup-$STAMP"
-  "$PY3" - "$SL" "$ACCOUNTS" <<'PY'
-import sys
-path, accounts = sys.argv[1], [line.split("\t") for line in sys.argv[2].splitlines()]
-# The status line knows its config dir as $cfg; match the other accounts' dirs, default to the first.
-arms = [f"*/{d.rsplit('/', 1)[-1]}) tally_acct={a} ;;" for a, d in accounts[1:]]
-case = " ".join(arms + [f"*) tally_acct={accounts[0][0]} ;;"])
+  "$PY3" - "$SL" "$ACCOUNTS" "$SL.cc-tally-backup-$STAMP" <<'PY'
+import re, shlex, shutil, subprocess, sys
+path, accounts, backup = sys.argv[1], [line.split("\t") for line in sys.argv[2].splitlines()], sys.argv[3]
 src = open(path).read()
-anchor = 'esac\n'
-feed = f'''
+# The script has to read its stdin into $input, as Claude Code's own examples do.
+m = re.search(r'^input=("?)(?:\$\(cat\)|`cat`)\1[ \t]*\n', src, re.M)
+if not m:
+    print(f'skip: {path} has no line input=$(cat) to add the feed after (see "Status line" in the README)')
+    sys.exit()
+# Match the other accounts' config dirs by name; anything else is the first account.
+arms = [f"*/{shlex.quote(d.rstrip('/').rsplit('/', 1)[-1])}) tally_acct={shlex.quote(a)} ;;" for a, d in accounts[1:]]
+case = " ".join(arms + [f"*) tally_acct={shlex.quote(accounts[0][0])} ;;"])
+feed = f"""
 # Forward to cc-tally (desk sticks); backgrounded so it never delays the status line.
-case "$cfg" in {case} esac
+case "${{CLAUDE_CONFIG_DIR:-$HOME/.claude}}" in {case} esac
 printf '%s' "$input" | curl -s -m 1 -o /dev/null -X POST -H "X-Tally-PPID: $PPID" --data-binary @- \\
   "http://127.0.0.1:8475/status?account=$tally_acct" >/dev/null 2>&1 &
-'''
-i = src.index(anchor) + len(anchor)
-open(path, "w").write(src[:i] + feed + src[i:])
+"""
+new = src[:m.end()] + feed + src[m.end():]
+if subprocess.run(["bash", "-n"], input=new, text=True, capture_output=True).returncode:
+    print(f"skip: adding the feed would break {path}; left unchanged")
+    sys.exit()
+shutil.copy2(path, backup)
+open(path, "w").write(new)
 print(f"{path}: added cc-tally feed")
 PY
 fi
