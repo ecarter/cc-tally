@@ -1,4 +1,5 @@
 firmware/cc_tally/config.h
+.label
 __pycache__/
 *.pyc
 .DS_Store

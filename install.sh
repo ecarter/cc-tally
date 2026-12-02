@@ -1,21 +1,21 @@
 #!/bin/bash
 # One-time setup on this Mac. Safe to re-run: every step checks before it changes anything.
-#   1. Install + start the daemon LaunchAgent (port 8475).
+#   1. Install + start the daemon LaunchAgent (port 8475). Its label is local.cc-tally; set another
+#      with CC_TALLY_LABEL, or in an ignored file named .label.
 #   2. In each account's settings.json (`daemon/tally.py --accounts` lists the accounts and their
-#      Claude config dirs): remove the old cc-buddy-bridge hooks and add tally-hook (async) with
-#      that account's name. Backs up each file first.
+#      Claude config dirs): add tally-hook (async) with that account's name. Backs up each file first.
 #   3. Teach the shared status line to forward plan usage to the daemon.
-#   4. Retire the cc-buddy-bridge daemon and the Rollcall publisher LaunchAgents (plists kept).
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")" && pwd)"
 PY3=/opt/homebrew/bin/python3
 ACCOUNTS="$("$PY3" "$REPO/daemon/tally.py" --accounts)"  # name<TAB>config dir, first is the default
 AGENTS="$HOME/Library/LaunchAgents"
-PLIST="$AGENTS/com.ecarter.cc-tally.plist"
+LABEL="${CC_TALLY_LABEL:-$(cat "$REPO/.label" 2>/dev/null || echo local.cc-tally)}"
+PLIST="$AGENTS/$LABEL.plist"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 
 echo "== 1. daemon LaunchAgent"
-sed "s#REPO#$REPO#" "$REPO/launchd/com.ecarter.cc-tally.plist.example" > "$PLIST"
+sed -e "s#REPO#$REPO#" -e "s#local\.cc-tally#$LABEL#" "$REPO/launchd/local.cc-tally.plist.example" > "$PLIST"
 plutil -lint "$PLIST" >/dev/null
 launchctl unload "$PLIST" 2>/dev/null || true
 launchctl load -w "$PLIST"
@@ -37,16 +37,7 @@ path, command = sys.argv[1], sys.argv[2]
 raw = open(path).read()
 data = json.loads(raw)
 hooks = data.setdefault("hooks", {})
-removed = added = 0
-for event, groups in list(hooks.items()):
-    kept = []
-    for g in groups:
-        before = len(g.get("hooks", []))
-        g["hooks"] = [h for h in g.get("hooks", []) if "cc_buddy_bridge" not in h.get("command", "")]
-        removed += before - len(g["hooks"])
-        if g["hooks"]:
-            kept.append(g)
-    hooks[event] = kept
+added = 0
 for event in ("SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse",
               "PermissionRequest", "Notification", "Stop", "StopFailure"):
     groups = hooks.setdefault(event, [])
@@ -56,7 +47,7 @@ for event in ("SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "P
     added += 1
 with open(path, "w") as f:
     f.write(json.dumps(data, indent=2, ensure_ascii=False) + ("\n" if raw.endswith("\n") else ""))
-print(f"{path}: removed {removed} cc-buddy-bridge hooks, added tally-hook to {added} events")
+print(f"{path}: added tally-hook to {added} events")
 PY
 done <<< "$ACCOUNTS"
 
@@ -85,16 +76,5 @@ open(path, "w").write(src[:i] + feed + src[i:])
 print(f"{path}: added cc-tally feed")
 PY
 fi
-
-echo "== 4. retire old agents"
-for label in com.github.cc-buddy-bridge.daemon com.ecarter.rollcall-publisher; do
-  p="$AGENTS/$label.plist"
-  # Ask for the label directly: `launchctl list | grep -q` breaks the pipe, which pipefail reads as a miss.
-  if launchctl list "$label" >/dev/null 2>&1; then
-    launchctl unload -w "$p" && echo "unloaded $label"
-  else
-    echo "$label not loaded"
-  fi
-done
 
 echo "== done. Restart Claude Code sessions (or open /hooks) so they pick up the new hooks."

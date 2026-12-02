@@ -81,12 +81,12 @@ Requires macOS, `/opt/homebrew/bin/python3` (3.11+) and `curl`. Flashing also ne
 
 The installer is safe to re-run; each step checks before it changes anything. It:
 
-1. installs and starts the LaunchAgent `com.ecarter.cc-tally` (log: `/tmp/cc-tally.log`),
+1. installs and starts the LaunchAgent `local.cc-tally` (log: `/tmp/cc-tally.log`; for another
+   label, set `CC_TALLY_LABEL` or put it in a file named `.label`),
 2. adds `tally-hook` to each account's `settings.json` (by default `~/.claude` for `personal` and
-   `~/.claude-work` for `work`; see [Accounts](#accounts)), removing any old cc-buddy-bridge hooks
-   and backing up each file as `settings.json.cc-tally-backup-<time>`,
-3. adds a backgrounded forwarding line to `~/.claude/statusline-command.sh`,
-4. unloads the old cc-buddy-bridge and Rollcall publisher LaunchAgents (their plists stay).
+   `~/.claude-work` for `work`; see [Accounts](#accounts)), backing up
+   each file as `settings.json.cc-tally-backup-<time>`,
+3. adds a backgrounded forwarding line to `~/.claude/statusline-command.sh`.
 
 Restart Claude Code sessions afterwards so they load the hooks, then open
 <http://localhost:8475/> for a live preview of each board.
@@ -283,7 +283,7 @@ the other screens. Layout constants are shared by name between the two; change b
 
 | Symptom | Cause and fix |
 | --- | --- |
-| Stick shows `offline` | It can't reach the daemon. Check `launchctl list com.ecarter.cc-tally`, `/tmp/cc-tally.log`, and that the Mac's address in `config.h` is current (rerun `tools/make-config.py` and reflash if it changed). |
+| Stick shows `offline` | It can't reach the daemon. Check `launchctl list local.cc-tally`, `/tmp/cc-tally.log`, and that the Mac's address in `config.h` is current (rerun `tools/make-config.py` and reflash if it changed). |
 | Sessions never appear | Sessions started before `install.sh` don't have the hooks; restart them. Check `grep tally-hook ~/.claude/settings.json`. |
 | A closed session lingers | Its `claude` process is still running, or the process was never found (then it expires after 6 h). |
 | No usage bars | Usage comes from terminal sessions' status line, or from the usage endpoint for `USAGE_CONFIG_DIRS` accounts; check `/tmp/cc-tally.log` for `usage <account>:` errors. |
