@@ -1,0 +1,17 @@
+#!/bin/bash
+# All gates. Each step exits non-zero on failure, and the script stops there.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+echo "== daemon + hook tests"
+python3 -m unittest discover -s daemon
+
+echo "== firmware compiles for the Plus2 (with the example config, so no secrets needed)"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/cc_tally"
+cp firmware/cc_tally/cc_tally.ino "$tmp/cc_tally/"
+cp firmware/cc_tally/config.example.h "$tmp/cc_tally/config.h"
+arduino-cli compile --fqbn esp32:esp32:m5stack_stickc_plus2 "$tmp/cc_tally" | tail -3
+
+echo "== all gates passed"

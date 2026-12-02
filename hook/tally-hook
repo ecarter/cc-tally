@@ -1,0 +1,8 @@
+#!/bin/sh
+# Forward one Claude Code hook event (stdin JSON) to the cc-tally daemon.
+# Usage in settings.json: tally-hook <account>   (an account name from daemon/tally.py --accounts)
+# Always exits 0 so a stopped daemon never shows a hook error or slows a session.
+curl -s -m 1 -o /dev/null -X POST -H 'Content-Type: application/json' \
+  -H "X-Tally-PPID: $PPID" --data-binary @- \
+  "http://127.0.0.1:${CC_TALLY_PORT:-8475}/event?account=${1:-personal}" 2>/dev/null
+exit 0

@@ -1,0 +1,4 @@
+firmware/cc_tally/config.h
+__pycache__/
+*.pyc
+.DS_Store

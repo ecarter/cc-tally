@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cc-tally</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 24px 16px; background: #111; color: #aaa;
+         font: 13px -apple-system, system-ui, sans-serif; }
+  h1 { font-size: 15px; font-weight: 600; color: #ddd; margin: 0 0 4px; }
+  p { margin: 0 0 20px; }
+  .sticks { display: flex; flex-wrap: wrap; gap: 28px; }
+  figure { margin: 0; }
+  figcaption { margin-top: 8px; }
+  canvas { width: 480px; max-width: 100%; image-rendering: pixelated; border-radius: 10px;
+           border: 10px solid #2a2a2a; background: #000; display: block; }
+</style>
+</head>
+<body>
+<h1>cc-tally</h1>
+<p>Live preview of each stick's screen (240x135, shown at 2x). Mirrors the firmware layout; the device's own <code>/screen.bmp</code> is the final word.</p>
+<div class="sticks" id="sticks"></div>
+<script>
+// Keep in step with firmware/cc_tally/cc_tally.ino (same constants, same rules).
+const W = 240, H = 135, HEADER = 18, ROW_Y = 22, ROW_H = 22, ROWS = 5, LABEL_X = 18, RIGHT = 236;
+const COLOR = { waiting: "#ffb020", working: "#3ccf6e", error: "#ff4d4d", turn: "#6b6b6b" };
+const INK = "#e8e8e8", DIM = "#8a8a8a", RULE = "#262626";
+const FONT = "bold 12px Menlo, monospace", SMALL = "11px Menlo, monospace";
+
+function age(s) {
+  if (s < 60) return s + "s";
+  if (s < 3600) return Math.floor(s / 60) + "m";
+  if (s < 86400) return Math.floor(s / 3600) + "h";
+  return Math.floor(s / 86400) + "d";
+}
+function limitColor(p) { return p >= 85 ? COLOR.error : p >= 60 ? COLOR.waiting : DIM; }
+function clip(g, text, maxW) {
+  if (g.measureText(text).width <= maxW) return text;
+  while (text.length > 1 && g.measureText(text + ".").width > maxW) text = text.slice(0, -1);
+  return text + ".";
+}
+
+function draw(g, b, offline, tick) {
+  g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+  g.textBaseline = "top";
+  g.font = FONT; g.fillStyle = b.color; g.fillText(b.label, 4, 3);
+  let x = 4 + g.measureText(b.label).width + 8;
+  g.font = SMALL; g.fillStyle = b.counts.waiting ? COLOR.waiting : DIM;
+  g.fillText(`${b.counts.waiting} wait  ${b.counts.live} live`, x, 4);
+  g.textAlign = "right";
+  if (offline) { g.fillStyle = COLOR.error; g.fillText("offline", RIGHT, 4); }
+  else {
+    let rx = RIGHT;
+    for (const k of ["7d", "5h"]) {
+      if (b.limits[k] == null) continue;
+      const t = `${k} ${b.limits[k]}%`;
+      g.fillStyle = limitColor(b.limits[k]); g.fillText(t, rx, 4);
+      rx -= g.measureText(t).width + 8;
+    }
+  }
+  g.textAlign = "left";
+  g.fillStyle = RULE; g.fillRect(0, HEADER + 1, W, 1);
+
+  if (!b.sessions.length) {
+    g.font = SMALL; g.fillStyle = DIM; g.textAlign = "center";
+    g.fillText("all quiet", W / 2, H / 2); g.textAlign = "left";
+    return;
+  }
+  // Overflow: four rows plus a "+N more" line (button A pages on the device).
+  const shown = b.sessions.length > ROWS ? ROWS - 1 : ROWS;
+  b.sessions.slice(0, shown).forEach((s, i) => {
+    const y = ROW_Y + i * ROW_H, c = COLOR[s.state];
+    g.beginPath(); g.arc(9, y + 8, 4, 0, Math.PI * 2);
+    if (s.state === "working" && tick % 2) { g.strokeStyle = c; g.lineWidth = 1.5; g.stroke(); }
+    else { g.fillStyle = c; g.fill(); }
+    g.font = SMALL; g.textAlign = "right"; g.fillStyle = s.state === "waiting" ? c : DIM;
+    const a = age(s.age);
+    g.fillText(a, RIGHT, y + 3);
+    const aw = g.measureText(a).width;
+    g.textAlign = "left"; g.font = FONT;
+    g.fillStyle = s.state === "waiting" ? c : s.state === "turn" ? DIM : INK;
+    g.fillText(clip(g, s.label, RIGHT - aw - 8 - LABEL_X), LABEL_X, y + 2);
+  });
+  if (shown < b.sessions.length) {
+    g.font = SMALL; g.fillStyle = DIM;
+    g.fillText(`+${b.sessions.length - shown} more`, LABEL_X, ROW_Y + shown * ROW_H + 3);
+  }
+}
+
+const last = {};
+let tick = 0;
+let accounts = [];
+async function poll() {
+  tick++;
+  if (!accounts.length) {  // one screen per account the daemon knows
+    try { accounts = await (await fetch("/accounts", { cache: "no-store" })).json(); } catch { return; }
+    for (const acct of accounts) {
+      const fig = document.createElement("figure"), canvas = document.createElement("canvas");
+      const cap = document.createElement("figcaption");
+      Object.assign(canvas, { id: acct, width: W, height: H });
+      cap.textContent = acct;
+      fig.append(canvas, cap);
+      document.getElementById("sticks").append(fig);
+    }
+  }
+  for (const acct of accounts) {
+    const g = document.getElementById(acct).getContext("2d");
+    try {
+      const r = await fetch(`/board/${acct}`, { cache: "no-store" });
+      last[acct] = await r.json();
+      draw(g, last[acct], false, tick);
+    } catch {
+      if (last[acct]) draw(g, last[acct], true, tick);
+    }
+  }
+}
+poll(); setInterval(poll, 1000);
+</script>
+</body>
+</html>
