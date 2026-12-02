@@ -269,6 +269,13 @@ board after 30 s):
 curl -o screen.bmp "http://<stick-ip>/screen.bmp?token=<token>&show=today"
 ```
 
+Switch a stick's buzz on or off (same as holding B 1 s, remembered) and fire one test pulse of
+the vibration HAT and buzzer, whatever the setting:
+
+```sh
+curl "http://<stick-ip>/buzz?token=<token>&set=on&test=1"   # replies {"buzz":"on"}
+```
+
 `daemon/preview.html` mirrors the board layout in the browser; the firmware is the reference for
 the other screens. Layout constants are shared by name between the two; change both together.
 

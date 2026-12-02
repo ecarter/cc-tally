@@ -14,6 +14,7 @@
 //          KEY (Grove) = same as A.
 // Serves GET /screen.bmp?token=...[&show=board|detail|today|usage] on port 80 so any screen can
 // be checked remotely; the X-Backlight header gives the backlight level (0 = off).
+// GET /buzz?token=...[&set=on|off][&test=1] switches buzz and fires a test pulse.
 //
 // Layout constants match daemon/preview.html; change both together.
 #include <M5Unified.h>
@@ -169,11 +170,14 @@ static bool wasWaiting(const char* id) {
 }
 
 // Buzz and chirp are off by default (the KEY LED and screen still flag a wait); hold B to turn on.
-static void alert() {
-  if (!g_sound) return;
+static void pulse() {
   digitalWrite(VIBE_PIN, HIGH);
   g_vibeUntil = millis() + 160;
   M5.Speaker.tone(2600, 60);
+}
+
+static void alert() {
+  if (g_sound) pulse();
 }
 
 static void wake() { g_lastActivity = millis(); }
@@ -258,6 +262,20 @@ static bool poll() {
 }
 
 static void draw();
+
+// GET /buzz?token=...[&set=on|off][&test=1]: switch buzz (same as holding B 1 s, remembered) and/or
+// fire one pulse whatever the setting, so the HAT and buzzer can be checked remotely.
+static void serveBuzz() {
+  if (web.arg("token") != TALLY_TOKEN) { web.send(403, "text/plain", "forbidden"); return; }
+  if (web.hasArg("set")) {
+    g_sound = web.arg("set") == "on";
+    prefs.putBool("sound", g_sound);
+    toast(g_sound ? "buzz on" : "buzz off");
+    wake();
+  }
+  if (web.hasArg("test")) pulse();
+  web.send(200, "application/json", String("{\"buzz\":\"") + (g_sound ? "on" : "off") + "\"}");
+}
 
 static void serveScreen() {
   if (web.arg("token") != TALLY_TOKEN) { web.send(403, "text/plain", "forbidden"); return; }
@@ -556,6 +574,7 @@ void setup() {
 
   wifiConnect();
   web.on("/screen.bmp", serveScreen);
+  web.on("/buzz", serveBuzz);
   web.begin();
   wake();
 }
