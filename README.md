@@ -7,7 +7,7 @@ an error. A session that starts waiting lights the stick's LED until you acknowl
 It only shows. It never approves, denies or blocks anything, and a stopped daemon never slows a
 session down.
 
-![The personal stick's board: four working sessions listed by their full titles, with ages](docs/screenshot.jpg)
+![The board, with demo sessions: one waiting, one failed, two working and one whose turn it is, each with its age](docs/screenshot.jpg)
 
 Each row is a session's full title; long titles scroll. The dot's color is the state: amber is
 waiting on you, a green ring is working, dim is your turn, red is an error.
@@ -160,12 +160,12 @@ when a new session starts waiting.
 | usage | One bar per limit the account has: 5 hour, 7 day, per-model weekly limits (such as Fable), and credits when they are on, each with percent and time to reset (credits: spent of the monthly cap). Four to a page. Skipped when the account has no usage data. |
 
 <p>
-<img src="docs/screen-detail.png" width="240" alt="Detail screen: the top session's title in large type, working on Bash in VS Code for 2 minutes">
-<img src="docs/screen-today.png" width="240" alt="Today screen: 5 sessions, 38 prompts, no time waited, no errors">
-<img src="docs/screen-usage.png" width="240" alt="Usage screen: 7 day at 14 percent, 7 day Fable at 0 percent, credits 2.37 of 20 dollars at 12 percent">
+<img src="docs/screen-detail.png" width="240" alt="Detail screen: the top session's title in large type, waiting on Bash in a terminal for 2 minutes, context 41 percent">
+<img src="docs/screen-today.png" width="240" alt="Today screen: 9 sessions, 64 prompts, 25 minutes waited, 1 error">
+<img src="docs/screen-usage.png" width="240" alt="Usage screen: 5 hour at 38 percent, 7 day at 22, 7 day Fable at 61, credits 3 of 20 dollars at 15">
 </p>
 
-Detail, today and usage. The 5 hour bar appears only while a 5-hour window is running.
+Detail, today and usage, drawn by the firmware with demo data. The 5 hour bar appears only while a 5-hour window is running.
 
 ### Controls
 
